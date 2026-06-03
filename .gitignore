@@ -1,0 +1,18 @@
+## Build
+[Dd]ebug/
+[Rr]elease/
+[Bb]in/
+[Oo]bj/
+
+## Frontend
+frontend/node_modules/
+frontend/dist/
+
+## Root (npm start)
+node_modules/
+
+## OS
+.DS_Store
+
+## Environment
+.env.local

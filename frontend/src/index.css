@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --color-sidebar: #0f172a;
+  --color-sidebar-hover: #1e293b;
+  --color-sidebar-border: #1e293b;
+  --color-accent: #2563eb;
+  --color-accent-hover: #1d4ed8;
+  --color-surface: #f8fafc;
+  --color-card: #ffffff;
+}
+
+body {
+  @apply min-h-screen bg-[var(--color-surface)] text-slate-800 antialiased;
+}
+
+input[type="date"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.35s ease-out;
+}
+
+@keyframes modal-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modal-panel-in {
+  from { opacity: 0; transform: scale(0.96) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.modal-overlay {
+  animation: modal-overlay-in 0.2s ease-out;
+}
+
+.modal-panel {
+  animation: modal-panel-in 0.25s ease-out;
+}
+
+/* Admin design tokens */
+.admin-card {
+  @apply rounded-xl border border-slate-200/80 bg-white shadow-sm;
+}
+
+.admin-card-header {
+  @apply flex items-center justify-between border-b border-slate-100 px-6 py-4;
+}
+
+.admin-card-body {
+  @apply p-6;
+}
+
+.admin-input {
+  @apply w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20;
+}
+
+.admin-btn-primary {
+  @apply inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60;
+}
+
+.admin-btn-secondary {
+  @apply inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50;
+}
+
+.admin-table thead tr {
+  @apply border-b border-slate-200 bg-slate-50;
+}
+
+.admin-table th {
+  @apply px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500;
+}
+
+.admin-table tbody tr {
+  @apply border-b border-slate-100 transition hover:bg-slate-50/80;
+}
+
+.admin-table td {
+  @apply px-4 py-3.5 text-sm;
+}
+
+/* Custom scrollbar for log panel */
+.admin-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.admin-scroll::-webkit-scrollbar-thumb {
+  @apply rounded-full bg-slate-300;
+}

@@ -1,0 +1,15 @@
+{
+  "name": "student-management",
+  "private": true,
+  "scripts": {
+    "prestart": "bash stop.sh",
+    "start": "docker compose up -d --wait && dotnet build && concurrently -k -n notification,student,class,gateway,frontend -c blue,green,cyan,yellow,magenta \"dotnet run --no-build --project backend/NotificationService\" \"dotnet run --no-build --project backend/StudentService\" \"dotnet run --no-build --project backend/ClassService\" \"dotnet run --no-build --project backend/Gateway\" \"npm run dev --prefix frontend\"",
+    "stop": "bash stop.sh",
+    "infra": "docker compose up -d",
+    "infra:down": "docker compose down"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0",
+    "wait-on": "^8.0.3"
+  }
+}

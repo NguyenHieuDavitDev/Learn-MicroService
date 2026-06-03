@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/backend/">
+    <Project Path="backend/ClassService/ClassService.csproj" />
+    <Project Path="backend/Gateway/Gateway.csproj" />
+    <Project Path="backend/NotificationService/NotificationService.csproj" />
+    <Project Path="backend/Shared/Shared.csproj" />
+    <Project Path="backend/StudentService/StudentService.csproj" />
+  </Folder>
+</Solution>
