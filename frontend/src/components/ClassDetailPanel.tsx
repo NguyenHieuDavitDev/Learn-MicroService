@@ -16,9 +16,10 @@ interface Props {
   allStudents: Student[];
   onEnroll: (studentIds: number[]) => Promise<void>;
   onUnenrollRequest: (studentId: number, fullName: string) => void;
+  canWrite?: boolean;
 }
 
-export function ClassDetailPanel({ detail, loading, allStudents, onEnroll, onUnenrollRequest }: Props) {
+export function ClassDetailPanel({ detail, loading, allStudents, onEnroll, onUnenrollRequest, canWrite = true }: Props) {
   const [showEnrollModal, setShowEnrollModal] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [submitting, setSubmitting] = useState(false);
@@ -71,28 +72,30 @@ export function ClassDetailPanel({ detail, loading, allStudents, onEnroll, onUne
         <div className="flex-1">
           <p className="text-xs font-mono font-semibold text-blue-600">{detail.classCode}</p>
           <p className="text-sm text-slate-600">
-            {detail.students.length}/{detail.maxCapacity} sinh viên
+            {detail.students.length}/{detail.maxCapacity} học viên
             {detail.department && ` · ${detail.department}`}
           </p>
         </div>
-        <button
-          onClick={() => setShowEnrollModal(true)}
-          disabled={availableStudents.length === 0}
-          className="admin-btn-primary py-2 disabled:opacity-50"
-        >
-          <FontAwesomeIcon icon={faUserPlus} />
-          Ghi danh sinh viên
-        </button>
+        {canWrite && (
+          <button
+            onClick={() => setShowEnrollModal(true)}
+            disabled={availableStudents.length === 0}
+            className="admin-btn-primary py-2 disabled:opacity-50"
+          >
+            <FontAwesomeIcon icon={faUserPlus} />
+            Ghi danh học viên
+          </button>
+        )}
       </div>
 
       <div className="overflow-hidden rounded-lg border border-slate-200">
         <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Sinh viên trong lớp ({detail.students.length})
+            Học viên trong lớp ({detail.students.length})
           </h3>
         </div>
         {detail.students.length === 0 ? (
-          <p className="px-4 py-10 text-center text-sm text-slate-400">Lớp chưa có sinh viên</p>
+          <p className="px-4 py-10 text-center text-sm text-slate-400">Lớp chưa có học viên</p>
         ) : (
           <ul className="divide-y divide-slate-100">
             {detail.students.map(s => (
@@ -104,13 +107,15 @@ export function ClassDetailPanel({ detail, loading, allStudents, onEnroll, onUne
                     Ghi danh: {new Date(s.enrolledAt).toLocaleDateString('vi-VN')}
                   </p>
                 </div>
-                <button
-                  onClick={() => onUnenrollRequest(s.studentId, s.fullName)}
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-red-50 hover:text-red-600"
-                  title="Hủy ghi danh"
-                >
-                  <FontAwesomeIcon icon={faUserMinus} className="h-3.5 w-3.5" />
-                </button>
+                {canWrite && (
+                  <button
+                    onClick={() => onUnenrollRequest(s.studentId, s.fullName)}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-red-50 hover:text-red-600"
+                    title="Hủy ghi danh"
+                  >
+                    <FontAwesomeIcon icon={faUserMinus} className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -120,13 +125,13 @@ export function ClassDetailPanel({ detail, loading, allStudents, onEnroll, onUne
       <Modal
         open={showEnrollModal}
         onClose={closeEnrollModal}
-        title="Ghi danh sinh viên"
-        description={`Chọn sinh viên thêm vào lớp ${detail.name}`}
+        title="Ghi danh học viên"
+        description={`Chọn học viên thêm vào lớp ${detail.name}`}
         size="lg"
         closeOnBackdrop={!submitting}
       >
         {availableStudents.length === 0 ? (
-          <p className="text-sm text-slate-500">Tất cả sinh viên đã có trong lớp này.</p>
+          <p className="text-sm text-slate-500">Tất cả học viên đã có trong lớp này.</p>
         ) : (
           <div className="admin-scroll max-h-72 space-y-0.5 overflow-y-auto rounded-lg border border-slate-200 p-1">
             {availableStudents.map(s => (

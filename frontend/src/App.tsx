@@ -1,13 +1,29 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faBook,
+  faBriefcase,
+  faBusinessTime,
   faChartLine,
-  faGraduationCap,
+  faDesktop,
+  faIdCard,
+  faKey,
   faPlus,
   faRotateRight,
-  faServer,
+  faFileContract,
+  faLayerGroup,
+  faAward,
+  faFlask,
+  faGraduationCap,
+  faBookOpen,
+  faCirclePlay,
+  faNewspaper,
+  faComments,
+  faShieldHalved,
+  faSitemap,
   faTriangleExclamation,
+  faUserShield,
+  faUserTag,
   faUsers,
   faWaveSquare,
 } from '@fortawesome/free-solid-svg-icons';
@@ -15,17 +31,43 @@ import { AuditLogList } from './components/AuditLogList';
 import { ClassDetailPanel } from './components/ClassDetailPanel';
 import { ClassForm } from './components/ClassForm';
 import { ClassList } from './components/ClassList';
+import { Sidebar, type AppTab } from './components/layout/Sidebar';
+import { CertificateManagement } from './components/CertificateManagement';
+import { ContractManagement } from './components/ContractManagement';
+import { CourseManagement } from './components/CourseManagement';
+import { ChapterManagement } from './components/ChapterManagement';
+import { LessonManagement } from './components/LessonManagement';
+import { ArticleManagement } from './components/ArticleManagement';
+import { QaManagement } from './components/QaManagement';
+import { DepartmentManagement } from './components/DepartmentManagement';
+import { ExperienceManagement } from './components/ExperienceManagement';
+import { InsuranceManagement } from './components/InsuranceManagement';
+import { PermissionManagement } from './components/PermissionManagement';
+import { PositionManagement } from './components/PositionManagement';
+import { ProfileManagement } from './components/ProfileManagement';
+import { ResearchWorkManagement } from './components/ResearchWorkManagement';
+import { RoleManagement } from './components/RoleManagement';
+import { SessionManagement } from './components/SessionManagement';
 import { StudentForm } from './components/StudentForm';
 import { StudentList } from './components/StudentList';
+import { TypeManagement } from './components/TypeManagement';
+import { UserManagement } from './components/UserManagement';
 import { ConfirmDialog } from './components/ui/ConfirmDialog';
+import { DataToolbar } from './components/ui/DataToolbar';
+import { ImportModal } from './components/ui/ImportModal';
 import { Modal } from './components/ui/Modal';
+import { useAuth } from './context/AuthContext';
 import { useAuditLogs } from './hooks/useAuditLogs';
 import { useClassDetail, useClasses } from './hooks/useClasses';
 import { useStudents } from './hooks/useStudents';
+import { authApi } from './services/authApi';
+import { classApi } from './services/classApi';
+import { studentApi } from './services/studentApi';
+import type { AuthUser } from './types/auth';
 import type { ClassRoom, CreateClassRequest } from './types/classRoom';
 import type { CreateStudentRequest, Student } from './types/student';
-
-type Tab = 'students' | 'classes';
+import type { ExportFormat } from './types/paging';
+const SIDEBAR_KEY = 'sidebar-collapsed';
 
 type ConfirmState = {
   title: string;
@@ -34,26 +76,78 @@ type ConfirmState = {
   onConfirm: () => Promise<void>;
 };
 
-const navItems: { id: Tab; label: string; icon: typeof faUsers }[] = [
-  { id: 'students', label: 'Sinh viên', icon: faUsers },
+const navItems: { id: AppTab; label: string; icon: typeof faUsers }[] = [
+  { id: 'students', label: 'Học viên', icon: faUsers },
   { id: 'classes', label: 'Lớp học', icon: faBook },
+  { id: 'users', label: 'Tài khoản', icon: faUserShield },
+  { id: 'profiles', label: 'Hồ sơ nhân sự', icon: faIdCard },
+  { id: 'roles', label: 'Vai trò', icon: faUserTag },
+  { id: 'permissions', label: 'Permissions', icon: faKey },
+  { id: 'positions', label: 'Chức vụ', icon: faBriefcase },
+  { id: 'departments', label: 'Phòng ban', icon: faSitemap },
+  { id: 'types', label: 'Loại dữ liệu', icon: faLayerGroup },
+  { id: 'contracts', label: 'Hợp đồng', icon: faFileContract },
+  { id: 'insurance', label: 'Bảo hiểm', icon: faShieldHalved },
+  { id: 'certificates', label: 'Chứng chỉ', icon: faAward },
+  { id: 'experiences', label: 'Kinh nghiệm', icon: faBusinessTime },
+  { id: 'research', label: 'Nghiên cứu', icon: faFlask },
+  { id: 'courses', label: 'Khoá học', icon: faGraduationCap },
+  { id: 'chapters', label: 'Chương học', icon: faBookOpen },
+  { id: 'lessons', label: 'Bài học', icon: faCirclePlay },
+  { id: 'articles', label: 'Bài viết', icon: faNewspaper },
+  { id: 'qa', label: 'Hỏi đáp', icon: faComments },
+  { id: 'sessions', label: 'Phiên đăng nhập', icon: faDesktop },
+  { id: 'audit', label: 'Nhật ký sự kiện', icon: faWaveSquare },
 ];
 
 function App() {
-  const [tab, setTab] = useState<Tab>('students');
+  const { user, logout, canWrite, canManageUsers, canViewAuditLogs } = useAuth();
+  const [tab, setTab] = useState<AppTab>('students');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => localStorage.getItem(SIDEBAR_KEY) === 'true',
+  );
+  const [allUsers, setAllUsers] = useState<AuthUser[]>([]);
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed(prev => {
+      const next = !prev;
+      localStorage.setItem(SIDEBAR_KEY, String(next));
+      return next;
+    });
+  };
+
+  const loadUsers = useCallback(async () => {
+    if (!canManageUsers) return;
+    try {
+      setAllUsers(await authApi.getUsers());
+    } catch {
+      setAllUsers([]);
+    }
+  }, [canManageUsers]);
+
+  useEffect(() => { void loadUsers(); }, [loadUsers]);
+
+  useEffect(() => {
+    if (tab === 'audit' && !canViewAuditLogs) setTab('students');
+    if ((tab === 'users' || tab === 'roles' || tab === 'permissions' || tab === 'positions' || tab === 'departments' || tab === 'types' || tab === 'contracts' || tab === 'insurance' || tab === 'certificates' || tab === 'experiences' || tab === 'research' || tab === 'courses' || tab === 'chapters' || tab === 'lessons' || tab === 'articles' || tab === 'qa') && !canManageUsers) setTab('students');
+  }, [tab, canViewAuditLogs, canManageUsers]);
 
   const {
-    students, pickerStudents, page, totalPages, totalCount,
-    loading: stLoading, error: stError, setPage,
+    students, pickerStudents, page, totalPages, totalCount, q,
+    loading: stLoading, error: stError, setPage, setSearch,
     createStudent, updateStudent, deleteStudent, refetch: refetchStudents,
   } = useStudents();
-  const { classes, loading: clLoading, error: clError, createClass, updateClass, deleteClass, enrollStudents, unenrollStudent, refetch: refetchClasses } = useClasses();
-  const { logs, loading: logsLoading, refetch: refetchLogs } = useAuditLogs();
+  const { classes, pickerClasses, page: clPage, totalPages: clTotalPages, totalCount: clTotalCount, q: clQ,
+    loading: clLoading, error: clError, setPage: setClPage, setSearch: setClSearch,
+    createClass, updateClass, deleteClass, enrollStudents, unenrollStudent, refetch: refetchClasses } = useClasses();
+  const { logs, loading: logsLoading, refetch: refetchLogs } = useAuditLogs(canViewAuditLogs);
 
   const [studentModalOpen, setStudentModalOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
+  const [studentImportOpen, setStudentImportOpen] = useState(false);
 
   const [classModalOpen, setClassModalOpen] = useState(false);
+  const [classImportOpen, setClassImportOpen] = useState(false);
   const [editingClass, setEditingClass] = useState<ClassRoom | null>(null);
 
   const [classDetailOpen, setClassDetailOpen] = useState(false);
@@ -139,84 +233,124 @@ function App() {
     refreshLogs();
   };
 
-  const pageTitle = tab === 'students' ? 'Quản lý sinh viên' : 'Quản lý lớp học';
+  const pageTitle = tab === 'students' ? 'Quản lý học viên'
+    : tab === 'classes' ? 'Quản lý lớp học'
+    : tab === 'users' ? 'Quản lý tài khoản'
+    : tab === 'profiles' ? 'Hồ sơ nhân sự'
+    : tab === 'permissions' ? 'Quản lý permissions'
+    : tab === 'positions' ? 'Quản lý chức vụ'
+    : tab === 'departments' ? 'Quản lý phòng ban'
+    : tab === 'types' ? 'Quản lý loại dữ liệu'
+    : tab === 'contracts' ? 'Quản lý hợp đồng'
+    : tab === 'insurance' ? 'Quản lý bảo hiểm'
+    : tab === 'certificates' ? 'Quản lý chứng chỉ'
+    : tab === 'experiences' ? 'Quản lý kinh nghiệm'
+    : tab === 'research' ? 'Quản lý công trình nghiên cứu'
+    : tab === 'courses' ? 'Quản lý khoá học'
+    : tab === 'chapters' ? 'Quản lý chương học'
+    : tab === 'lessons' ? 'Quản lý bài học'
+    : tab === 'articles' ? 'Quản lý bài viết'
+    : tab === 'qa' ? 'Quản lý hỏi đáp'
+    : tab === 'sessions' ? 'Phiên đăng nhập'
+    : tab === 'audit' ? 'Nhật ký sự kiện'
+    : 'Quản lý vai trò';
   const pageDesc = tab === 'students'
-    ? 'Thêm, sửa, xóa hồ sơ sinh viên'
-    : 'Tạo lớp, ghi danh và quản lý sĩ số';
+    ? (canWrite ? 'Thêm, sửa, xóa hồ sơ học viên' : 'Xem danh sách học viên')
+    : tab === 'classes'
+      ? (canWrite ? 'Tạo lớp, ghi danh và quản lý sĩ số' : 'Xem danh sách lớp học')
+      : tab === 'users'
+        ? 'Tạo và phân quyền người dùng hệ thống'
+        : tab === 'profiles'
+          ? 'Thông tin cá nhân UserProfiles liên kết tài khoản'
+          : tab === 'permissions'
+            ? 'Quản lý quyền chi tiết theo Xem / Thêm / Sửa / Xóa'
+            : tab === 'positions'
+              ? 'Chức vụ nghiệp vụ trung tâm — khác Role phân quyền'
+              : tab === 'departments'
+                ? 'Cấu trúc cây phòng ban · sơ đồ tổ chức'
+                : tab === 'types'
+                  ? 'Danh mục loại dùng chung: hợp đồng, bảo hiểm, bằng cấp…'
+                  : tab === 'contracts'
+                    ? 'Theo dõi thời hạn · lương · loại hợp đồng'
+                    : tab === 'insurance'
+                      ? 'BHXH · BHYT · bảo hiểm nghề nghiệp'
+                      : tab === 'certificates'
+                        ? 'Chuyên môn · ngoại ngữ · tin học · kỹ năng mềm'
+                        : tab === 'experiences'
+                          ? 'Nơi làm việc · chức vụ · kinh nghiệm ICU'
+                          : tab === 'research'
+                            ? 'Bài báo · đề tài · sách · hội nghị'
+                            : tab === 'courses'
+                              ? 'Khoá đào tạo · bồi dưỡng · chứng chỉ nghiệp vụ'
+                            : tab === 'chapters'
+                              ? 'Nội dung chương · số thứ tự · trạng thái xuất bản'
+                            : tab === 'lessons'
+                              ? 'Nội dung · video · tài liệu của từng bài học'
+                            : tab === 'articles'
+                              ? 'Tin tức · thông báo · hướng dẫn · blog'
+                            : tab === 'qa'
+                              ? 'Câu hỏi thường gặp · tuyển sinh · đào tạo'
+                            : tab === 'sessions'
+            ? 'JWT, refresh token — logout đa thiết bị và revoke'
+            : tab === 'audit'
+              ? 'Sự kiện đồng bộ qua RabbitMQ từ các microservice'
+              : 'Định nghĩa vai trò và quyền truy cập';
+
+  const visibleNav = navItems.filter(item => {
+    if (item.id === 'users' || item.id === 'roles' || item.id === 'permissions' || item.id === 'positions' || item.id === 'departments' || item.id === 'types' || item.id === 'contracts' || item.id === 'insurance' || item.id === 'certificates' || item.id === 'experiences' || item.id === 'research' || item.id === 'courses' || item.id === 'chapters' || item.id === 'lessons' || item.id === 'articles' || item.id === 'qa') return canManageUsers;
+    if (item.id === 'audit') return canViewAuditLogs;
+    return true;
+  });
+
+  const linkedAccounts = useMemo(() => {
+    const map = new Map<number, { username: string }>();
+    for (const u of allUsers) {
+      if (u.studentId) map.set(u.studentId, { username: u.username });
+    }
+    return map;
+  }, [allUsers]);
+
+  const mainPad = sidebarCollapsed ? 'pl-[72px]' : 'pl-[260px]';
 
   return (
     <div className="flex min-h-screen">
-      <aside className="fixed inset-y-0 left-0 z-30 flex w-64 flex-col bg-[var(--color-sidebar)] text-slate-300">
-        <div className="flex items-center gap-3 border-b border-[var(--color-sidebar-border)] px-5 py-5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-600 text-white shadow-lg shadow-blue-900/30">
-            <FontAwesomeIcon icon={faGraduationCap} className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-white">Student Admin</p>
-            <p className="text-[11px] text-slate-500">Microservice</p>
-          </div>
-        </div>
+      <Sidebar
+        collapsed={sidebarCollapsed}
+        onToggle={toggleSidebar}
+        tab={tab}
+        onTabChange={setTab}
+        navItems={visibleNav}
+        user={user}
+        onLogout={logout}
+      />
 
-        <nav className="flex-1 space-y-1 px-3 py-4">
-          <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-500">Menu</p>
-          {navItems.map(({ id, label, icon }) => (
-            <button
-              key={id}
-              onClick={() => setTab(id)}
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                tab === id
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-900/20'
-                  : 'text-slate-400 hover:bg-[var(--color-sidebar-hover)] hover:text-white'
-              }`}
-            >
-              <FontAwesomeIcon icon={icon} className="h-4 w-4" />
-              {label}
-            </button>
-          ))}
-        </nav>
-
-        <div className="border-t border-[var(--color-sidebar-border)] p-4">
-          <p className="mb-3 text-[10px] font-semibold uppercase tracking-widest text-slate-500">Hệ thống</p>
-          <div className="space-y-2 text-xs">
-            <div className="flex items-center justify-between rounded-lg bg-slate-800/60 px-3 py-2">
-              <span className="flex items-center gap-2 text-slate-400">
-                <FontAwesomeIcon icon={faServer} className="h-3 w-3" /> Gateway
-              </span>
-              <span className="font-mono text-slate-300">:5000</span>
-            </div>
-            <div className="flex items-center justify-between rounded-lg bg-slate-800/60 px-3 py-2">
-              <span className="flex items-center gap-2 text-slate-400">
-                <FontAwesomeIcon icon={faWaveSquare} className="h-3 w-3" /> RabbitMQ
-              </span>
-              <span className="flex items-center gap-1.5 text-emerald-400">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-                Live
-              </span>
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      <div className="flex min-h-screen flex-1 flex-col pl-64">
-        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-8 py-4 backdrop-blur-sm">
+      <div className={`flex min-h-screen flex-1 flex-col transition-[padding] duration-300 ${mainPad}`}>
+        <header className="sticky top-0 z-20 border-b border-slate-200/60 bg-white/80 px-8 py-5 backdrop-blur-xl">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h1 className="text-xl font-bold text-slate-900">{pageTitle}</h1>
+            <div className="animate-fade-in">
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900">{pageTitle}</h1>
               <p className="mt-0.5 text-sm text-slate-500">{pageDesc}</p>
             </div>
-            <div className="flex items-center gap-2">
-              {tab === 'students' ? (
+            <div className="flex items-center gap-3">
+              {canWrite && tab === 'students' && (
                 <button onClick={openCreateStudent} className="admin-btn-primary">
                   <FontAwesomeIcon icon={faPlus} className="h-3.5 w-3.5" />
-                  Thêm sinh viên
+                  Thêm học viên
                 </button>
-              ) : (
+              )}
+              {canWrite && tab === 'classes' && (
                 <button onClick={openCreateClass} className="admin-btn-primary">
                   <FontAwesomeIcon icon={faPlus} className="h-3.5 w-3.5" />
                   Thêm lớp học
                 </button>
               )}
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 ring-1 ring-emerald-200/60">
+              {tab === 'audit' && canViewAuditLogs && (
+                <button onClick={refetchLogs} className="admin-btn-secondary">
+                  <FontAwesomeIcon icon={faRotateRight} className="h-3.5 w-3.5" />
+                  Làm mới
+                </button>
+              )}
+              <span className="badge badge--success">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                 Online
               </span>
@@ -224,21 +358,26 @@ function App() {
           </div>
         </header>
 
-        <main className="flex-1 px-8 py-6">
-          <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <main className="flex-1 px-8 py-7">
+          <div className="mb-7 grid grid-cols-2 gap-4 lg:grid-cols-4">
             {[
-              { label: 'Tổng sinh viên', value: stLoading ? '—' : totalCount, icon: faUsers, color: 'text-blue-600', bg: 'bg-blue-50' },
-              { label: 'Lớp học', value: clLoading ? '—' : classes.length, icon: faBook, color: 'text-violet-600', bg: 'bg-violet-50' },
-              { label: 'Sự kiện', value: logsLoading ? '—' : logs.length, icon: faWaveSquare, color: 'text-amber-600', bg: 'bg-amber-50' },
-              { label: 'Trang hiện tại', value: tab === 'students' ? `${page}/${totalPages || 1}` : '—', icon: faChartLine, color: 'text-slate-600', bg: 'bg-slate-100' },
-            ].map(({ label, value, icon, color, bg }) => (
-              <div key={label} className="admin-card flex items-center gap-4 p-4">
-                <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${bg}`}>
-                  <FontAwesomeIcon icon={icon} className={`h-5 w-5 ${color}`} />
+              { label: 'Tổng học viên', value: stLoading ? '—' : totalCount, icon: faUsers, variant: 'blue' as const },
+              { label: 'Lớp học', value: clLoading ? '—' : clTotalCount, icon: faBook, variant: 'violet' as const },
+              { label: 'Sự kiện', value: !canViewAuditLogs ? '—' : logsLoading ? '—' : logs.length, icon: faWaveSquare, variant: 'amber' as const },
+              { label: 'Trang hiện tại', value: tab === 'students' ? `${page}/${totalPages || 1}` : tab === 'classes' ? `${clPage}/${clTotalPages || 1}` : '—', icon: faChartLine, variant: 'slate' as const },
+            ].map(({ label, value, icon, variant }, i) => (
+              <div key={label} className={`stat-card stat-card--${variant} animate-fade-in-up ${['stagger-1','stagger-2','stagger-3','stagger-4'][i]} flex items-center gap-4`}>
+                <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${
+                  variant === 'blue' ? 'bg-indigo-50 text-indigo-600' :
+                  variant === 'violet' ? 'bg-violet-50 text-violet-600' :
+                  variant === 'amber' ? 'bg-amber-50 text-amber-600' :
+                  'bg-slate-100 text-slate-500'
+                }`}>
+                  <FontAwesomeIcon icon={icon} className="h-5 w-5" />
                 </div>
                 <div>
-                  <p className="text-xs font-medium text-slate-500">{label}</p>
-                  <p className="text-2xl font-bold text-slate-900">{value}</p>
+                  <p className="text-xs font-medium text-slate-400">{label}</p>
+                  <p className="text-2xl font-bold tracking-tight text-slate-900">{value}</p>
                 </div>
               </div>
             ))}
@@ -247,39 +386,48 @@ function App() {
           {tab === 'students' && (
             <>
               {stError && (
-                <div className="mb-4 flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                  <FontAwesomeIcon icon={faTriangleExclamation} />{stError}
+                <div className="alert-error mb-5 animate-fade-in">
+                  <FontAwesomeIcon icon={faTriangleExclamation} className="shrink-0" />{stError}
                 </div>
               )}
-              <div className="admin-card">
-                <div className="admin-card-header">
-                  <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                    <FontAwesomeIcon icon={faUsers} className="text-blue-600" />
-                    Danh sách sinh viên
-                  </h2>
-                  {!stLoading && (
-                    <span className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
-                      {totalCount} bản ghi
-                    </span>
-                  )}
-                </div>
-                <div className="admin-card-body pt-0">
+              <div className="admin-card animate-fade-in-up">
+                <div className="admin-card-body">
+                  <DataToolbar
+                    title="Danh sách học viên"
+                    description="Tìm gần đúng theo mã, họ tên, email, lớp"
+                    search={q}
+                    onSearchChange={setSearch}
+                    canImportExport={canManageUsers}
+                    onImport={() => setStudentImportOpen(true)}
+                    onExport={(format: ExportFormat) => void studentApi.exportFile(format, q || undefined)}
+                    onDownloadTemplate={(format: ExportFormat) => void studentApi.downloadTemplate(format)}
+                    primaryAction={canWrite ? (
+                      <button type="button" onClick={openCreateStudent} className="admin-btn-primary">
+                        <FontAwesomeIcon icon={faPlus} className="h-3.5 w-3.5" />
+                        Thêm học viên
+                      </button>
+                    ) : undefined}
+                  />
                   <StudentList
                     students={students}
                     loading={stLoading}
                     page={page}
                     totalPages={totalPages}
+                    totalCount={totalCount}
                     onPageChange={setPage}
                     onEdit={openEditStudent}
                     onDelete={s => setConfirm({
-                      title: 'Xóa sinh viên',
-                      message: `Bạn có chắc muốn xóa sinh viên "${s.fullName}" (${s.studentCode})? Hành động này không thể hoàn tác.`,
-                      confirmText: 'Xóa sinh viên',
+                      title: 'Xóa học viên',
+                      message: `Bạn có chắc muốn xóa học viên "${s.fullName}" (${s.studentCode})? Hành động này không thể hoàn tác.`,
+                      confirmText: 'Xóa học viên',
                       onConfirm: async () => {
                         await deleteStudent(s.id);
                         refreshLogs();
                       },
                     })}
+                    canWrite={canWrite}
+                    linkedAccounts={canManageUsers ? linkedAccounts : undefined}
+                    highlightStudentId={user?.studentId}
                   />
                 </div>
               </div>
@@ -289,26 +437,35 @@ function App() {
           {tab === 'classes' && (
             <>
               {clError && (
-                <div className="mb-4 flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                  <FontAwesomeIcon icon={faTriangleExclamation} />{clError}
+                <div className="alert-error mb-5 animate-fade-in">
+                  <FontAwesomeIcon icon={faTriangleExclamation} className="shrink-0" />{clError}
                 </div>
               )}
-              <div className="admin-card">
-                <div className="admin-card-header">
-                  <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                    <FontAwesomeIcon icon={faBook} className="text-violet-600" />
-                    Danh sách lớp học
-                  </h2>
-                  {!clLoading && (
-                    <span className="rounded-md bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700">
-                      {classes.length} lớp
-                    </span>
-                  )}
-                </div>
-                <div className="admin-card-body pt-0">
+              <div className="admin-card animate-fade-in-up">
+                <div className="admin-card-body">
+                  <DataToolbar
+                    title="Danh sách lớp học"
+                    description="Tìm gần đúng theo mã, tên lớp, phòng ban"
+                    search={clQ}
+                    onSearchChange={setClSearch}
+                    canImportExport={canManageUsers}
+                    onImport={() => setClassImportOpen(true)}
+                    onExport={(format: ExportFormat) => void classApi.exportFile(format, clQ || undefined)}
+                    onDownloadTemplate={(format: ExportFormat) => void classApi.downloadTemplate(format)}
+                    primaryAction={canWrite ? (
+                      <button type="button" onClick={openCreateClass} className="admin-btn-primary">
+                        <FontAwesomeIcon icon={faPlus} className="h-3.5 w-3.5" />
+                        Thêm lớp học
+                      </button>
+                    ) : undefined}
+                  />
                   <ClassList
                     classes={classes}
                     loading={clLoading}
+                    page={clPage}
+                    totalPages={clTotalPages}
+                    totalCount={clTotalCount}
+                    onPageChange={setClPage}
                     selectedId={classDetailOpen ? selectedClassId : null}
                     onSelect={openClassDetail}
                     onEdit={openEditClass}
@@ -322,36 +479,111 @@ function App() {
                         refreshLogs();
                       },
                     })}
+                    canWrite={canWrite}
                   />
                 </div>
               </div>
             </>
           )}
 
-          <section className="mt-6">
-            <div className="admin-card">
-              <div className="admin-card-header">
-                <div>
-                  <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                    <FontAwesomeIcon icon={faWaveSquare} className="text-amber-500" />
-                    Nhật ký sự kiện
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-400">Sinh viên & Lớp học qua RabbitMQ</p>
+          {tab === 'users' && canManageUsers && (
+            <UserManagement />
+          )}
+
+          {tab === 'profiles' && (
+            <ProfileManagement />
+          )}
+
+          {tab === 'roles' && canManageUsers && (
+            <RoleManagement />
+          )}
+
+          {tab === 'permissions' && canManageUsers && (
+            <PermissionManagement />
+          )}
+
+          {tab === 'positions' && canManageUsers && (
+            <PositionManagement />
+          )}
+
+          {tab === 'departments' && canManageUsers && (
+            <DepartmentManagement />
+          )}
+
+          {tab === 'types' && canManageUsers && (
+            <TypeManagement />
+          )}
+
+          {tab === 'contracts' && canManageUsers && (
+            <ContractManagement />
+          )}
+
+          {tab === 'insurance' && canManageUsers && (
+            <InsuranceManagement />
+          )}
+
+          {tab === 'certificates' && canManageUsers && (
+            <CertificateManagement />
+          )}
+
+          {tab === 'experiences' && canManageUsers && (
+            <ExperienceManagement />
+          )}
+
+          {tab === 'research' && canManageUsers && (
+            <ResearchWorkManagement />
+          )}
+
+          {tab === 'courses' && canManageUsers && (
+            <CourseManagement />
+          )}
+
+          {tab === 'chapters' && canManageUsers && (
+            <ChapterManagement />
+          )}
+
+          {tab === 'lessons' && canManageUsers && (
+            <LessonManagement />
+          )}
+
+          {tab === 'articles' && canManageUsers && (
+            <ArticleManagement />
+          )}
+
+          {tab === 'qa' && canManageUsers && (
+            <QaManagement />
+          )}
+
+          {tab === 'sessions' && (
+            <SessionManagement />
+          )}
+
+          {tab === 'audit' && canViewAuditLogs && (
+            <section className="animate-fade-in-up">
+              <div className="admin-card">
+                <div className="admin-card-header">
+                  <div>
+                    <h2 className="flex items-center gap-2.5 text-sm font-bold text-slate-800">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50">
+                        <FontAwesomeIcon icon={faWaveSquare} className="text-amber-500" />
+                      </span>
+                      Luồng sự kiện
+                    </h2>
+                    <p className="mt-1 pl-9 text-xs text-slate-400">
+                      Đồng bộ qua RabbitMQ · StudentService & ClassService
+                    </p>
+                  </div>
                 </div>
-                <button onClick={refetchLogs} className="admin-btn-secondary py-2">
-                  <FontAwesomeIcon icon={faRotateRight} className="h-3.5 w-3.5" />
-                  Làm mới
-                </button>
+                <div className="admin-card-body pt-0">
+                  <AuditLogList logs={logs} loading={logsLoading} />
+                </div>
               </div>
-              <div className="admin-card-body pt-0">
-                <AuditLogList logs={logs} loading={logsLoading} />
-              </div>
-            </div>
-          </section>
+            </section>
+          )}
         </main>
 
-        <footer className="border-t border-slate-200 bg-white px-8 py-3 text-center text-xs text-slate-400">
-          Student · Class · Notification Microservices · ASP.NET 10
+        <footer className="border-t border-slate-200/60 bg-white/50 px-8 py-4 text-center text-xs text-slate-400 backdrop-blur-sm">
+          Student · Class · Notification · Auth · Users · UserProfiles · Roles · Permissions · Positions · Departments · Types · Contracts · Insurance · Certificates · Experiences · ResearchWorks · Courses · Chapters · Lessons · Articles · Qa
         </footer>
       </div>
 
@@ -359,13 +591,13 @@ function App() {
       <Modal
         open={studentModalOpen}
         onClose={closeStudentModal}
-        title={editingStudent ? 'Cập nhật sinh viên' : 'Thêm sinh viên mới'}
-        description={editingStudent ? `Chỉnh sửa hồ sơ ${editingStudent.fullName}` : 'Điền thông tin để tạo hồ sơ sinh viên mới'}
+        title={editingStudent ? 'Cập nhật học viên' : 'Thêm học viên mới'}
+        description={editingStudent ? `Chỉnh sửa hồ sơ ${editingStudent.fullName}` : 'Điền thông tin để tạo hồ sơ học viên mới'}
         size="lg"
       >
         <StudentForm
           student={editingStudent}
-          classes={classes}
+          classes={pickerClasses}
           onSubmit={handleStudentSubmit}
           onCancel={closeStudentModal}
           onSuccess={closeStudentModal}
@@ -393,7 +625,7 @@ function App() {
         open={classDetailOpen}
         onClose={closeClassDetail}
         title={selectedClassName || 'Chi tiết lớp'}
-        description="Quản lý danh sách sinh viên và ghi danh"
+        description="Quản lý danh sách học viên và ghi danh"
         size="xl"
       >
         <ClassDetailPanel
@@ -403,12 +635,37 @@ function App() {
           onEnroll={handleEnroll}
           onUnenrollRequest={(studentId, fullName) => setConfirm({
             title: 'Hủy ghi danh',
-            message: `Xóa "${fullName}" khỏi lớp "${selectedClassName}"? Sinh viên vẫn tồn tại trong hệ thống.`,
+            message: `Xóa "${fullName}" khỏi lớp "${selectedClassName}"? Học viên vẫn tồn tại trong hệ thống.`,
             confirmText: 'Hủy ghi danh',
             onConfirm: async () => handleUnenroll(studentId),
           })}
+          canWrite={canWrite}
         />
       </Modal>
+
+      <ImportModal
+        open={studentImportOpen}
+        onClose={() => setStudentImportOpen(false)}
+        title="Import học viên"
+        onUpload={async file => {
+          const result = await studentApi.importFile(file);
+          await refetchStudents();
+          refreshLogs();
+          return result;
+        }}
+      />
+
+      <ImportModal
+        open={classImportOpen}
+        onClose={() => setClassImportOpen(false)}
+        title="Import lớp học"
+        onUpload={async file => {
+          const result = await classApi.importFile(file);
+          await refetchClasses();
+          refreshLogs();
+          return result;
+        }}
+      />
 
       {/* Confirm dialog */}
       <ConfirmDialog

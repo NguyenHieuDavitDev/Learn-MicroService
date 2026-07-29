@@ -4,10 +4,11 @@ namespace StudentService.Services;
 
 public static partial class StudentCodeGenerator
 {
-    private const string Prefix = "SV";
+    private const string Prefix = "HV";
 
-    [GeneratedRegex(@"^SV(\d+)$", RegexOptions.IgnoreCase)]
-    private static partial Regex SvCodePattern();
+    // Chấp nhận cả HV (mới) và SV (dữ liệu cũ) để không trùng số thứ tự.
+    [GeneratedRegex(@"^(?:HV|SV)(\d+)$", RegexOptions.IgnoreCase)]
+    private static partial Regex StudentCodePattern();
 
     public static string Format(int sequence) => $"{Prefix}{sequence:D3}";
 
@@ -16,7 +17,7 @@ public static partial class StudentCodeGenerator
         var max = 0;
         foreach (var code in studentCodes)
         {
-            var match = SvCodePattern().Match(code.Trim());
+            var match = StudentCodePattern().Match(code.Trim());
             if (match.Success && int.TryParse(match.Groups[1].Value, out var n) && n > max)
                 max = n;
         }

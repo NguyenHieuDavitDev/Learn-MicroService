@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ClassService.Data;
-using ClassService.Interfaces;
-using ClassService.Models;
+using ClassService.Entities;
+using Shared.Search;
 
 namespace ClassService.Repositories;
 
@@ -10,6 +10,20 @@ public class ClassRepository : IClassRepository
     private readonly ClassDbContext _context;
 
     public ClassRepository(ClassDbContext context) => _context = context;
+
+    public async Task<(IReadOnlyList<ClassRoom> Items, int TotalCount)> GetPagedAsync(int page, int pageSize, string? q)
+    {
+        var query = ApplySearch(_context.ClassRooms.AsNoTracking().Include(c => c.Enrollments), q)
+            .OrderByDescending(c => c.CreatedAt);
+        var total = await query.CountAsync();
+        var items = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        return (items, total);
+    }
+
+    public async Task<IReadOnlyList<ClassRoom>> SearchAllAsync(string? q) =>
+        await ApplySearch(_context.ClassRooms.AsNoTracking().Include(c => c.Enrollments), q)
+            .OrderByDescending(c => c.CreatedAt)
+            .ToListAsync();
 
     public async Task<IEnumerable<ClassRoom>> GetAllAsync() =>
         await _context.ClassRooms
@@ -91,4 +105,11 @@ public class ClassRepository : IClassRepository
 
     public async Task<int> GetEnrollmentCountAsync(int classId) =>
         await _context.ClassEnrollments.CountAsync(e => e.ClassRoomId == classId);
+
+    private static IQueryable<ClassRoom> ApplySearch(IQueryable<ClassRoom> query, string? q) =>
+        query.WhereApproximate(q,
+            c => c.ClassCode,
+            c => c.Name,
+            c => c.Description,
+            c => c.Department);
 }

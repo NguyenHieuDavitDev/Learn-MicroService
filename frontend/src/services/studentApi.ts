@@ -1,47 +1,48 @@
-import type { CreateStudentRequest, PagedResult, Student, UpdateStudentRequest } from '../types/student';
-
-const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:5000';
-
-async function handleResponse<T>(response: Response): Promise<T> {
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({ message: 'Đã xảy ra lỗi' }));
-    throw new Error(error.message ?? `HTTP ${response.status}`);
-  }
-  if (response.status === 204) return undefined as T;
-  return response.json();
-}
+import type { CreateStudentRequest, Student, UpdateStudentRequest, PagedResult } from '../types/student';
+import type { ExportFormat, ImportResult } from '../types/paging';
+import { buildQueryString } from '../types/paging';
+import { apiFetch, downloadBlob, handleResponse, uploadImportFile } from './apiClient';
 
 export const studentApi = {
-  getPaged: async (page = 1, pageSize = 20): Promise<PagedResult<Student>> =>
-    handleResponse(await fetch(`${API_BASE}/api/students?page=${page}&pageSize=${pageSize}`)),
+  getPaged: async (page = 1, pageSize = 20, q?: string): Promise<PagedResult<Student>> =>
+    handleResponse(await apiFetch(`/api/students/paged${buildQueryString({ page, pageSize, q })}`)),
 
-  /** Lấy nhiều SV cho dropdown ghi danh lớp */
+  getAll: async (): Promise<Student[]> =>
+    handleResponse(await apiFetch('/api/students')),
+
   getMany: async (pageSize = 100): Promise<Student[]> => {
     const result = await studentApi.getPaged(1, pageSize);
-    return result.items;
+    return result.items ?? [];
   },
 
   getNextCode: async (): Promise<string> => {
     const data = await handleResponse<{ studentCode: string }>(
-      await fetch(`${API_BASE}/api/students/next-code`),
+      await apiFetch('/api/students/next-code'),
     );
     return data.studentCode;
   },
 
   create: async (data: CreateStudentRequest): Promise<Student> =>
-    handleResponse(await fetch(`${API_BASE}/api/students`, {
+    handleResponse(await apiFetch('/api/students', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     })),
 
   update: async (id: number, data: UpdateStudentRequest): Promise<Student> =>
-    handleResponse(await fetch(`${API_BASE}/api/students/${id}`, {
+    handleResponse(await apiFetch(`/api/students/${id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     })),
 
   delete: async (id: number): Promise<void> =>
-    handleResponse(await fetch(`${API_BASE}/api/students/${id}`, { method: 'DELETE' })),
+    handleResponse(await apiFetch(`/api/students/${id}`, { method: 'DELETE' })),
+
+  exportFile: async (format: ExportFormat, q?: string): Promise<void> =>
+    downloadBlob(`/api/students/export${buildQueryString({ format, q })}`, `students.${format}`),
+
+  downloadTemplate: async (format: ExportFormat): Promise<void> =>
+    downloadBlob(`/api/students/import-template${buildQueryString({ format })}`, `students-template.${format}`),
+
+  importFile: async (file: File): Promise<ImportResult> =>
+    uploadImportFile('/api/students/import', file),
 };

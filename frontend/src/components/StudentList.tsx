@@ -1,13 +1,14 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
-  faChevronLeft,
-  faChevronRight,
   faEnvelope,
+  faLink,
   faPenToSquare,
   faSpinner,
   faTrash,
   faUserGroup,
 } from '@fortawesome/free-solid-svg-icons';
+import { EmptyState } from './ui/EmptyState';
+import { Pagination } from './ui/Pagination';
 import type { Student } from '../types/student';
 
 interface Props {
@@ -15,62 +16,79 @@ interface Props {
   loading: boolean;
   page: number;
   totalPages: number;
+  totalCount?: number;
   onPageChange: (page: number) => void;
   onEdit: (s: Student) => void;
   onDelete: (student: Student) => void;
+  canWrite?: boolean;
+  linkedAccounts?: Map<number, { username: string }>;
+  highlightStudentId?: number | null;
 }
 
-function Avatar({ name }: { name: string }) {
+const avatarColors = [
+  'from-indigo-500 to-violet-600',
+  'from-blue-500 to-cyan-600',
+  'from-violet-500 to-purple-600',
+  'from-emerald-500 to-teal-600',
+];
+
+function Avatar({ name, index }: { name: string; index: number }) {
   const initials = name.split(' ').slice(-2).map(w => w[0]).join('').toUpperCase();
+  const color = avatarColors[index % avatarColors.length];
   return (
-    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-semibold text-white">
+    <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${color} text-xs font-bold text-white shadow-sm`}>
       {initials}
     </div>
   );
 }
 
-export function StudentList({ students, loading, page, totalPages, onPageChange, onEdit, onDelete }: Props) {
+export function StudentList({
+  students, loading, page, totalPages, totalCount, onPageChange, onEdit, onDelete,
+  canWrite = true, linkedAccounts, highlightStudentId,
+}: Props) {
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 py-16 text-slate-400">
-        <FontAwesomeIcon icon={faSpinner} spin className="h-8 w-8 text-blue-500" />
-        <p className="text-sm">Đang tải danh sách sinh viên...</p>
+      <div className="flex flex-col items-center justify-center gap-3 py-20 text-slate-400">
+        <FontAwesomeIcon icon={faSpinner} spin className="h-8 w-8 text-indigo-500" />
+        <p className="text-sm">Đang tải danh sách học viên...</p>
       </div>
     );
   }
 
   if (students.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 py-16 text-slate-400">
-        <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-slate-100">
-          <FontAwesomeIcon icon={faUserGroup} className="h-6 w-6 text-slate-300" />
-        </div>
-        <p className="text-sm font-medium text-slate-600">Chưa có sinh viên nào</p>
-        <p className="text-xs text-slate-400">Nhấn &quot;Thêm sinh viên&quot; để tạo mới</p>
-      </div>
+      <EmptyState
+        icon={faUserGroup}
+        title="Không có học viên phù hợp"
+        description='Thử đổi từ khóa tìm kiếm hoặc nhấn "Thêm học viên"'
+        accent="blue"
+      />
     );
   }
 
   return (
     <div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="admin-table w-full min-w-[640px]">
+      <div className="overflow-hidden rounded-xl border border-slate-100">
+        <table className="admin-table w-full min-w-[760px]">
           <thead>
             <tr>
-              {['Sinh viên', 'Liên hệ', 'Ngày sinh', 'Lớp', ''].map(h => (
+              {['Học viên', 'Liên hệ', 'Ngày sinh', 'Lớp', 'Tài khoản', ''].map(h => (
                 <th key={h}>{h}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {students.map(s => (
-              <tr key={s.id} className="group">
+            {students.map((s, i) => {
+              const linked = linkedAccounts?.get(s.id);
+              const isMine = highlightStudentId === s.id;
+              return (
+              <tr key={s.id} className={`group ${isMine ? 'bg-indigo-50/40' : ''}`}>
                 <td>
                   <div className="flex items-center gap-3">
-                    <Avatar name={s.fullName} />
+                    <Avatar name={s.fullName} index={i} />
                     <div>
-                      <p className="font-medium text-slate-800">{s.fullName}</p>
-                      <p className="text-xs font-mono text-blue-600">{s.studentCode}</p>
+                      <p className="font-semibold text-slate-800">{s.fullName}</p>
+                      <p className="text-xs font-mono text-indigo-600">{s.studentCode}</p>
                     </div>
                   </div>
                 </td>
@@ -84,58 +102,42 @@ export function StudentList({ students, loading, page, totalPages, onPageChange,
                 <td className="text-slate-600">{s.dateOfBirth}</td>
                 <td>
                   {s.className ? (
-                    <span className="inline-flex rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700" title={s.classCode}>
-                      {s.className}
-                    </span>
+                    <span className="badge badge--neutral">{s.className}</span>
                   ) : (
-                    <span className="text-slate-300">—</span>
+                    <span className="text-xs text-slate-300">Chưa xếp lớp</span>
                   )}
                 </td>
                 <td>
-                  <div className="flex justify-end gap-1">
-                    <button
-                      onClick={() => onEdit(s)}
-                      title="Sửa"
-                      className="flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition hover:bg-blue-50 hover:text-blue-600"
-                    >
-                      <FontAwesomeIcon icon={faPenToSquare} className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      onClick={() => onDelete(s)}
-                      title="Xóa"
-                      className="flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition hover:bg-red-50 hover:text-red-600"
-                    >
-                      <FontAwesomeIcon icon={faTrash} className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  {linked ? (
+                    <span className="badge badge--info text-[10px]">
+                      <FontAwesomeIcon icon={faLink} className="h-2.5 w-2.5" />
+                      @{linked.username}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-300">—</span>
+                  )}
+                </td>
+                <td>
+                  {canWrite ? (
+                    <div className="flex justify-end gap-1 opacity-60 transition group-hover:opacity-100">
+                      <button onClick={() => onEdit(s)} title="Sửa" className="admin-btn-icon hover:bg-indigo-50 hover:text-indigo-600">
+                        <FontAwesomeIcon icon={faPenToSquare} className="h-3.5 w-3.5" />
+                      </button>
+                      <button onClick={() => onDelete(s)} title="Xóa" className="admin-btn-icon hover:bg-red-50 hover:text-red-600">
+                        <FontAwesomeIcon icon={faTrash} className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="badge badge--neutral text-[10px]">Chỉ xem</span>
+                  )}
                 </td>
               </tr>
-            ))}
+            );})}
           </tbody>
         </table>
       </div>
 
-      {totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
-          <p className="text-xs text-slate-500">Trang {page} / {totalPages}</p>
-          <div className="flex gap-2">
-            <button
-              disabled={page <= 1}
-              onClick={() => onPageChange(page - 1)}
-              className="admin-btn-secondary py-1.5 text-xs disabled:opacity-40"
-            >
-              <FontAwesomeIcon icon={faChevronLeft} className="h-3 w-3" /> Trước
-            </button>
-            <button
-              disabled={page >= totalPages}
-              onClick={() => onPageChange(page + 1)}
-              className="admin-btn-secondary py-1.5 text-xs disabled:opacity-40"
-            >
-              Sau <FontAwesomeIcon icon={faChevronRight} className="h-3 w-3" />
-            </button>
-          </div>
-        </div>
-      )}
+      <Pagination page={page} totalPages={totalPages} totalCount={totalCount} onPageChange={onPageChange} />
     </div>
   );
 }

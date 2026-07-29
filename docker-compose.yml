@@ -1,11 +1,14 @@
 services:
+  # Một instance SQL Server; mỗi microservice = 1 database (login SA chung — xem .env)
   sqlserver:
     image: mcr.microsoft.com/azure-sql-edge:latest
     container_name: student-sqlserver
     platform: linux/arm64
+    env_file:
+      - .env
     environment:
       ACCEPT_EULA: "1"
-      MSSQL_SA_PASSWORD: "123456Aa"
+      MSSQL_SA_PASSWORD: ${SQL_PASSWORD}
     ports:
       - "14333:1433"
     volumes:
@@ -20,12 +23,14 @@ services:
   rabbitmq:
     image: rabbitmq:3-management
     container_name: student-rabbitmq
+    env_file:
+      - .env
     ports:
       - "5672:5672"
       - "15672:15672"
     environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
@@ -33,5 +38,23 @@ services:
       retries: 10
       start_period: 20s
 
+  redis:
+    image: redis:7-alpine
+    container_name: student-redis
+    env_file:
+      - .env
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
 volumes:
   sqlserver_data:
+  redis_data:

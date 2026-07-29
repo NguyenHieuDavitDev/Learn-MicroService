@@ -75,7 +75,7 @@ export function StudentForm({ student, classes, onSubmit, onCancel, onSuccess }:
     setLoadingCode(true);
     studentApi.getNextCode()
       .then(code => setPreviewCode(code))
-      .catch(() => setPreviewCode('SV001'))
+      .catch(() => setPreviewCode('HV001'))
       .finally(() => setLoadingCode(false));
   }, [student]);
 
@@ -109,7 +109,7 @@ export function StudentForm({ student, classes, onSubmit, onCancel, onSuccess }:
       )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Mã sinh viên" icon={faIdCard}>
+        <Field label="Mã học viên" icon={faIdCard}>
           <div className="relative">
             <input
               readOnly
@@ -124,7 +124,7 @@ export function StudentForm({ student, classes, onSubmit, onCancel, onSuccess }:
           </div>
           {!isEdit && (
             <p className="mt-1 text-[11px] text-slate-400">
-              Tự động theo thứ tự SV001, SV002, SV003...
+              Tự động theo thứ tự HV001, HV002, HV003...
             </p>
           )}
         </Field>
@@ -168,7 +168,7 @@ export function StudentForm({ student, classes, onSubmit, onCancel, onSuccess }:
         </button>
         <button type="submit" disabled={submitting || (loadingCode && !isEdit)} className="admin-btn-primary">
           {submitting && <FontAwesomeIcon icon={faSpinner} spin />}
-          {submitting ? 'Đang lưu...' : student ? 'Cập nhật' : 'Thêm sinh viên'}
+          {submitting ? 'Đang lưu...' : student ? 'Cập nhật' : 'Thêm học viên'}
         </button>
       </div>
     </form>

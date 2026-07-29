@@ -1,51 +1,65 @@
-using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
+using Shared.Cache;
+using Shared.Auth;
+using Shared.Config;
 using StudentService.Data;
-using StudentService.Interfaces;
 using StudentService.Messaging;
 using StudentService.Repositories;
 using StudentService.Services;
+
+Shared.Config.EnvLoader.Load();
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase);
 builder.Services.AddOpenApi();
-builder.Services.AddMemoryCache();
-builder.Services.AddCors(o => o.AddPolicy("AllowFrontend", p =>
-    p.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
+builder.Services.AddSharedJwtAuthentication(builder.Configuration);
+builder.Services.AddAppRedisCache(builder.Configuration, "student");
+builder.Services.AddFrontendCors(builder.Configuration);
 
-builder.Services.AddDbContext<StudentDbContext>(o =>
-    o.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+builder.Services.AddStudentDatabase(builder.Configuration);
 
 builder.Services.AddHttpClient<IClassApiClient, ClassApiClient>(client =>
 {
-    client.BaseAddress = new Uri(builder.Configuration["ClassService:BaseUrl"] ?? "http://localhost:5003/");
-});
+    client.BaseAddress = new Uri(
+        builder.Configuration["CLASS_SERVICE_URL"]
+        ?? builder.Configuration["ClassService:BaseUrl"]
+        ?? "http://localhost:5003/");
+}).AddHttpMessageHandler<InternalServiceKeyHandler>();
 
 builder.Services.AddScoped<IStudentRepository, StudentRepository>();
 builder.Services.AddScoped<IStudentAppService, StudentAppService>();
+builder.Services.AddSingleton<IStudentCacheInvalidator, StudentCacheInvalidator>();
 builder.Services.AddStudentMessaging(builder.Configuration);
 
 var app = builder.Build();
 
-using (var scope = app.Services.CreateScope())
-{
-    var db = scope.ServiceProvider.GetRequiredService<StudentDbContext>();
-    await db.Database.EnsureCreatedAsync();
-    await db.Database.ExecuteSqlRawAsync("""
-        IF COL_LENGTH('Students', 'ClassRoomId') IS NULL
-            ALTER TABLE Students ADD ClassRoomId INT NULL;
-        IF COL_LENGTH('Students', 'ClassCode') IS NULL
-            ALTER TABLE Students ADD ClassCode NVARCHAR(50) NULL;
-        IF COL_LENGTH('Students', 'ClassName') IS NULL
-            ALTER TABLE Students ADD ClassName NVARCHAR(100) NULL;
-        """);
-}
+await app.InitializeStudentDatabaseAsync();
 
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 
 app.UseCors("AllowFrontend");
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
-app.MapGet("/health", () => Results.Ok(new { status = "healthy", service = "StudentService" }));
+app.MapGet("/health", async (StudentDbContext db, IDistributedCache cache) =>
+{
+    var ok = await db.Database.CanConnectAsync();
+    try
+    {
+        await cache.SetStringAsync("health:ping", "1", new DistributedCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(5),
+        });
+    }
+    catch
+    {
+        ok = false;
+    }
+
+    var payload = new { status = ok ? "healthy" : "unhealthy", service = "StudentService", database = DatabaseBootstrap.DatabaseName, redis = ok };
+    return ok ? Results.Ok(payload) : Results.Json(payload, statusCode: StatusCodes.Status503ServiceUnavailable);
+});
 
 app.Run();

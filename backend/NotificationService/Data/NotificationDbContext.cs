@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using NotificationService.Models;
+using NotificationService.Entities;
 
 namespace NotificationService.Data;
 

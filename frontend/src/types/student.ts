@@ -30,7 +30,7 @@ export interface Student {
 
 export interface CreateStudentRequest {
 
-  /** Để trống — server tự sinh SV001, SV002, ... */
+  /** Để trống — server tự sinh HV001, HV002, ... */
   studentCode?: string;
 
   fullName: string;
@@ -51,19 +51,5 @@ export interface CreateStudentRequest {
 
 export type UpdateStudentRequest = CreateStudentRequest;
 
-
-
-export interface PagedResult<T> {
-
-  items: T[];
-
-  page: number;
-
-  pageSize: number;
-
-  totalCount: number;
-
-  totalPages: number;
-
-}
+export type { PagedResult } from './paging';
 

@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using ClassService.Models;
+using ClassService.Entities;
 
 namespace ClassService.Data;
 

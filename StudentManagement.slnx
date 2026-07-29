@@ -1,9 +1,30 @@
 <Solution>
+  <Folder Name="/tools/">
+    <Project Path="tools/DbInit/DbInit.csproj" />
+  </Folder>
   <Folder Name="/backend/">
+    <Project Path="backend/AuthService/AuthService.csproj" />
+    <Project Path="backend/CertificatesService/CertificatesService.csproj" />
     <Project Path="backend/ClassService/ClassService.csproj" />
+    <Project Path="backend/ContractsService/ContractsService.csproj" />
+    <Project Path="backend/CoursesService/CoursesService.csproj" />
+    <Project Path="backend/ChaptersService/ChaptersService.csproj" />
+    <Project Path="backend/LessonsService/LessonsService.csproj" />
+    <Project Path="backend/ArticlesService/ArticlesService.csproj" />
+    <Project Path="backend/QaService/QaService.csproj" />
+    <Project Path="backend/DepartmentsService/DepartmentsService.csproj" />
+    <Project Path="backend/ExperiencesService/ExperiencesService.csproj" />
     <Project Path="backend/Gateway/Gateway.csproj" />
+    <Project Path="backend/InsuranceService/InsuranceService.csproj" />
     <Project Path="backend/NotificationService/NotificationService.csproj" />
+    <Project Path="backend/PermissionsService/PermissionsService.csproj" />
+    <Project Path="backend/PositionsService/PositionsService.csproj" />
+    <Project Path="backend/ResearchWorksService/ResearchWorksService.csproj" />
+    <Project Path="backend/RolesService/RolesService.csproj" />
     <Project Path="backend/Shared/Shared.csproj" />
     <Project Path="backend/StudentService/StudentService.csproj" />
+    <Project Path="backend/TypesService/TypesService.csproj" />
+    <Project Path="backend/UserProfilesService/UserProfilesService.csproj" />
+    <Project Path="backend/UsersService/UsersService.csproj" />
   </Folder>
 </Solution>

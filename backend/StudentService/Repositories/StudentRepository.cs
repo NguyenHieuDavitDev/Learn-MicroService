@@ -1,7 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using Shared.Pagination;
+using Shared.Search;
 using StudentService.Data;
-using StudentService.Interfaces;
-using StudentService.Models;
+using StudentService.Entities;
 using StudentService.Services;
 
 namespace StudentService.Repositories;
@@ -12,16 +13,22 @@ public class StudentRepository : IStudentRepository
 
     public StudentRepository(StudentDbContext context) => _context = context;
 
-    public async Task<(IEnumerable<Student> Items, int TotalCount)> GetPagedAsync(int page, int pageSize)
+    public async Task<(IReadOnlyList<Student> Items, int TotalCount)> GetPagedAsync(int page, int pageSize, string? q)
     {
-        var query = _context.Students.OrderByDescending(s => s.CreatedAt);
+        var query = ApplySearch(_context.Students.AsNoTracking(), q)
+            .OrderByDescending(s => s.CreatedAt);
         var total = await query.CountAsync();
         var items = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return (items, total);
     }
 
+    public async Task<IReadOnlyList<Student>> SearchAllAsync(string? q) =>
+        await ApplySearch(_context.Students.AsNoTracking(), q)
+            .OrderByDescending(s => s.CreatedAt)
+            .ToListAsync();
+
     public async Task<IEnumerable<Student>> GetAllAsync() =>
-        await _context.Students.OrderByDescending(s => s.CreatedAt).ToListAsync();
+        await _context.Students.AsNoTracking().OrderByDescending(s => s.CreatedAt).ToListAsync();
 
     public async Task<Student?> GetByIdAsync(int id) =>
         await _context.Students.FindAsync(id);
@@ -101,4 +108,14 @@ public class StudentRepository : IStudentRepository
         await _context.SaveChangesAsync();
         return true;
     }
+
+    private static IQueryable<Student> ApplySearch(IQueryable<Student> query, string? q) =>
+        query.WhereApproximate(q,
+            s => s.StudentCode,
+            s => s.FullName,
+            s => s.Email,
+            s => s.Phone,
+            s => s.Address,
+            s => s.ClassCode,
+            s => s.ClassName);
 }

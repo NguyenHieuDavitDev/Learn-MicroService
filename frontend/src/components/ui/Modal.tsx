@@ -60,18 +60,18 @@ export function Modal({
       aria-labelledby="modal-title"
     >
       <div
-        className="absolute inset-0 bg-slate-900/50 backdrop-blur-[2px]"
+        className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
         onClick={closeOnBackdrop ? onClose : undefined}
         aria-hidden
       />
       <div
         ref={panelRef}
-        className={`modal-panel relative flex max-h-[min(90vh,800px)] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl shadow-slate-900/20 ${sizeClasses[size]}`}
+        className={`modal-panel relative flex max-h-[min(90vh,800px)] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/5 ${sizeClasses[size]}`}
         onClick={e => e.stopPropagation()}
       >
-        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 px-6 py-4">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 bg-slate-50/50 px-6 py-5">
           <div>
-            <h2 id="modal-title" className="text-lg font-semibold text-slate-900">
+            <h2 id="modal-title" className="text-lg font-bold text-slate-900">
               {title}
             </h2>
             {description && (

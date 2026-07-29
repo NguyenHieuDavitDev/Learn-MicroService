@@ -1,10 +1,13 @@
+using Shared.Config;
+
+Shared.Config.EnvLoader.Load();
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
 
-builder.Services.AddCors(o => o.AddPolicy("AllowFrontend", p =>
-    p.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
+builder.Services.AddFrontendCors(builder.Configuration);
 
 var app = builder.Build();
 

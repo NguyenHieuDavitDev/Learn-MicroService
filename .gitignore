@@ -16,3 +16,6 @@ node_modules/
 
 ## Environment
 .env.local
+
+## Uploaded avatars
+backend/UserProfilesService/wwwroot/uploads/

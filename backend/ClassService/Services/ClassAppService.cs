@@ -1,49 +1,169 @@
 using MassTransit;
+using Microsoft.Extensions.Caching.Distributed;
+using Shared.Cache;
 using Shared.Events;
-using ClassService.DTOs;
-using ClassService.Interfaces;
-using ClassService.Models;
-using ClassService.Services;
+using Shared.ImportExport;
+using Shared.Pagination;
+using ClassService.Dto;
+using ClassService.Entities;
+using ClassService.Messaging;
+using ClassService.Repositories;
 
 namespace ClassService.Services;
 
-public interface IClassAppService
-{
-    Task<IEnumerable<ClassRoomDto>> GetAllAsync();
-    Task<ClassRoomDetailDto?> GetDetailAsync(int id);
-    Task<(ClassRoomDto? Result, string? Error)> CreateAsync(CreateClassRoomDto dto);
-    Task<(ClassRoomDto? Result, string? Error)> UpdateAsync(int id, UpdateClassRoomDto dto);
-    Task<(bool Success, string? Error)> DeleteAsync(int id);
-    Task<(ClassRoomDetailDto? Result, string? Error)> EnrollStudentsAsync(int classId, EnrollStudentsDto dto);
-    Task<(bool Success, string? Error)> UnenrollStudentAsync(int classId, int studentId);
-}
-
 public class ClassAppService : IClassAppService
 {
+    public static readonly string[] ImportHeaders =
+        ["ClassCode", "Name", "Description", "MaxCapacity", "Department"];
+
     private readonly IClassRepository _repository;
     private readonly IStudentApiClient _studentApi;
     private readonly IPublishEndpoint _publishEndpoint;
+    private readonly IDistributedCache _cache;
+    private readonly IClassCacheInvalidator _cacheInvalidator;
 
-    public ClassAppService(IClassRepository repository, IStudentApiClient studentApi, IPublishEndpoint publishEndpoint)
+    public ClassAppService(
+        IClassRepository repository,
+        IStudentApiClient studentApi,
+        IPublishEndpoint publishEndpoint,
+        IDistributedCache cache,
+        IClassCacheInvalidator cacheInvalidator)
     {
         _repository = repository;
         _studentApi = studentApi;
         _publishEndpoint = publishEndpoint;
+        _cache = cache;
+        _cacheInvalidator = cacheInvalidator;
     }
 
     public async Task<IEnumerable<ClassRoomDto>> GetAllAsync()
     {
+        var cached = await _cache.GetJsonAsync<List<ClassRoomDto>>(CacheKeys.Classes.All);
+        if (cached is not null) return cached;
+
         var classes = await _repository.GetAllAsync();
-        return classes.Select(MapToDto);
+        var result = classes.Select(MapToDto).ToList();
+        await _cache.SetJsonAsync(CacheKeys.Classes.All, result, CacheTtl.List);
+        return result;
+    }
+
+    public async Task<PagedResultDto<ClassRoomDto>> GetPagedAsync(PagedQuery query)
+    {
+        var (page, pageSize, q) = query.Normalize();
+
+        var cacheKey = CacheKeys.Classes.Paged(page, pageSize, q);
+        var cached = await _cache.GetJsonAsync<PagedResultDto<ClassRoomDto>>(cacheKey);
+        if (cached is not null) return cached;
+
+        var (items, total) = await _repository.GetPagedAsync(page, pageSize, q);
+        var result = PagedResultDto<ClassRoomDto>.From(
+            PagedResult<ClassRoomDto>.Create(items.Select(MapToDto).ToList(), page, pageSize, total));
+
+        await _cache.SetJsonAsync(cacheKey, result, CacheTtl.List);
+        return result;
+    }
+
+    public async Task<byte[]> ExportAsync(string? q, TabularFormat format)
+    {
+        var classes = await _repository.SearchAllAsync(q);
+        var rows = classes.Select(c => (IReadOnlyList<string?>)
+        [
+            c.ClassCode,
+            c.Name,
+            c.Description,
+            c.MaxCapacity.ToString(),
+            c.Department,
+        ]);
+        return TabularIO.Write(ImportHeaders, rows, format, "Classes");
+    }
+
+    public Task<byte[]> GetImportTemplateAsync(TabularFormat format) =>
+        Task.FromResult(TabularIO.WriteTemplate(ImportHeaders, format, "Classes"));
+
+    public async Task<ImportResult> ImportAsync(Stream stream, TabularFormat format)
+    {
+        var rows = TabularIO.Read(stream, format, "Classes");
+        var created = 0;
+        var updated = 0;
+        var skipped = 0;
+        var errors = new List<ImportRowError>();
+
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var rowNumber = i + 2;
+            var row = rows[i];
+            try
+            {
+                if (!TabularIO.TryGetRequired(row, "ClassCode", out var classCode, out var err))
+                {
+                    errors.Add(new ImportRowError(rowNumber, err!));
+                    continue;
+                }
+                if (!TabularIO.TryGetRequired(row, "Name", out var name, out err))
+                {
+                    errors.Add(new ImportRowError(rowNumber, err!));
+                    continue;
+                }
+
+                var capacityRaw = TabularIO.Get(row, "MaxCapacity", "Capacity");
+                if (string.IsNullOrWhiteSpace(capacityRaw) || !int.TryParse(capacityRaw, out var capacity) || capacity <= 0)
+                {
+                    errors.Add(new ImportRowError(rowNumber, "MaxCapacity phải là số nguyên dương"));
+                    continue;
+                }
+
+                var description = TabularIO.Get(row, "Description");
+                var department = TabularIO.Get(row, "Department");
+
+                var existing = await _repository.GetByClassCodeAsync(classCode);
+                if (existing is null)
+                {
+                    var (result, error) = await CreateAsync(new CreateClassRoomDto(
+                        classCode, name, description, department, capacity));
+                    if (error is not null)
+                    {
+                        errors.Add(new ImportRowError(rowNumber, error));
+                        continue;
+                    }
+                    created++;
+                    _ = result;
+                }
+                else
+                {
+                    var (result, error) = await UpdateAsync(existing.Id, new UpdateClassRoomDto(
+                        classCode, name, description, department, capacity));
+                    if (error is not null)
+                    {
+                        errors.Add(new ImportRowError(rowNumber, error));
+                        continue;
+                    }
+                    updated++;
+                    _ = result;
+                }
+            }
+            catch (Exception ex)
+            {
+                errors.Add(new ImportRowError(rowNumber, ex.Message));
+                skipped++;
+            }
+        }
+
+        return new ImportResult(created, updated, skipped, errors);
     }
 
     public async Task<ClassRoomDetailDto?> GetDetailAsync(int id)
     {
+        var cacheKey = CacheKeys.Classes.Detail(id);
+        var cached = await _cache.GetJsonAsync<ClassRoomDetailDto>(cacheKey);
+        if (cached is not null) return cached;
+
         var classRoom = await _repository.GetByIdWithEnrollmentsAsync(id);
         if (classRoom is null) return null;
 
         var students = await BuildStudentListAsync(classRoom);
-        return MapToDetailDto(classRoom, students);
+        var detail = MapToDetailDto(classRoom, students);
+        await _cache.SetJsonAsync(cacheKey, detail, CacheTtl.Detail);
+        return detail;
     }
 
     public async Task<(ClassRoomDto? Result, string? Error)> CreateAsync(CreateClassRoomDto dto)
@@ -70,6 +190,7 @@ public class ClassAppService : IClassAppService
             Name = created.Name
         });
 
+        await _cacheInvalidator.InvalidateAsync();
         return (MapToDto(created), null);
     }
 
@@ -94,7 +215,7 @@ public class ClassAppService : IClassAppService
 
         var count = await _repository.GetEnrollmentCountAsync(id);
         if (count > dto.MaxCapacity)
-            return (null, $"Lớp đang có {count} sinh viên, không thể giảm sức chứa xuống {dto.MaxCapacity}");
+            return (null, $"Lớp đang có {count} học viên, không thể giảm sức chứa xuống {dto.MaxCapacity}");
 
         await _publishEndpoint.Publish(new ClassUpdatedEvent
         {
@@ -103,6 +224,7 @@ public class ClassAppService : IClassAppService
             Name = updated.Name
         });
 
+        await _cacheInvalidator.InvalidateAsync(id);
         var withEnrollments = await _repository.GetByIdWithEnrollmentsAsync(id);
         return (MapToDto(withEnrollments!), null);
     }
@@ -123,6 +245,7 @@ public class ClassAppService : IClassAppService
             Name = classRoom.Name
         });
 
+        await _cacheInvalidator.InvalidateAsync(id);
         return (true, null);
     }
 
@@ -134,7 +257,7 @@ public class ClassAppService : IClassAppService
 
         var studentIds = dto.StudentIds.Distinct().ToList();
         if (studentIds.Count == 0)
-            return (null, "Danh sách sinh viên trống");
+            return (null, "Danh sách học viên trống");
 
         var currentCount = classRoom.Enrollments.Count;
         var newCount = studentIds.Count(id => classRoom.Enrollments.All(e => e.StudentId != id));
@@ -148,7 +271,7 @@ public class ClassAppService : IClassAppService
 
             var student = await _studentApi.GetByIdAsync(studentId);
             if (student is null)
-                return (null, $"Không tìm thấy sinh viên Id = {studentId}");
+                return (null, $"Không tìm thấy học viên Id = {studentId}");
 
             var enrolledElsewhere = await _repository.GetClassIdByStudentIdAsync(studentId);
             if (enrolledElsewhere is not null && enrolledElsewhere != classId)
@@ -166,6 +289,7 @@ public class ClassAppService : IClassAppService
             });
         }
 
+        await _cacheInvalidator.InvalidateAsync(classId);
         return (await GetDetailAsync(classId), null);
     }
 
@@ -178,16 +302,17 @@ public class ClassAppService : IClassAppService
         var student = await _studentApi.GetByIdAsync(studentId);
         var removed = await _repository.UnenrollStudentAsync(classId, studentId);
         if (!removed)
-            return (false, "Sinh viên không có trong lớp này");
+            return (false, "Học viên không có trong lớp này");
 
         await _publishEndpoint.Publish(new StudentUnenrolledEvent
         {
             ClassId = classId,
             ClassCode = classRoom.ClassCode,
             StudentId = studentId,
-            StudentName = student?.FullName ?? $"SV#{studentId}"
+            StudentName = student?.FullName ?? $"HV#{studentId}"
         });
 
+        await _cacheInvalidator.InvalidateAsync(classId);
         return (true, null);
     }
 
